@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -47,6 +47,9 @@ function AdminProducts() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
 
+const fileInputRef = useRef<HTMLInputElement>(null);
+const [uploading, setUploading] = useState(false);
+
   const openNew = () => {
     setEditing(null);
     setForm({ ...emptyForm, category_id: categories?.[0]?.id ?? "" });
@@ -69,7 +72,36 @@ function AdminProducts() {
     setOpen(true);
   };
 
-  const save = useMutation({
+const uploadImage = async (file: File) => {
+  try {
+    setUploading(true);
+
+    const ext = file.name.split(".").pop();
+    const fileName = `${Date.now()}.${ext}`;
+
+    const { error } = await supabase.storage
+      .from("Products")
+      .upload(fileName, file);
+
+    if (error) throw error;
+
+    const { data } = supabase.storage
+      .from("Products")
+      .getPublicUrl(fileName);
+
+    setForm((prev) => ({
+      ...prev,
+      images: data.publicUrl,
+    }));
+
+    toast.success("Image uploaded");
+  } catch (err: any) {
+    toast.error(err.message);
+  } finally {
+    setUploading(false);
+  }
+}; 
+ const save = useMutation({
     mutationFn: async () => {
       const payload = {
         name: form.name.trim(),
@@ -257,14 +289,39 @@ function AdminProducts() {
                   </select>
                 </Labeled>
               </div>
-              <Labeled label="Image URLs (comma separated)">
-                <input
-                  className={input}
-                  value={form.images}
-                  placeholder="/images/cake-chocolate.jpg, https://…"
-                  onChange={(e) => setForm({ ...form, images: e.target.value })}
-                />
-              </Labeled>
+              <Labeled label="Product Image">
+
+  <input
+    ref={fileInputRef}
+    type="file"
+    accept="image/*"
+    className="hidden"
+    onChange={async (e) => {
+      const file = e.target.files?.[0];
+      if (file) {
+        await uploadImage(file);
+      }
+    }}
+  />
+
+  <button
+    type="button"
+    onClick={() => fileInputRef.current?.click()}
+    className="rounded-xl bg-primary px-4 py-2 text-primary-foreground"
+    disabled={uploading}
+  >
+    {uploading ? "Uploading..." : "📷 Upload Image"}
+  </button>
+
+  {form.images && (
+    <img
+      src={form.images}
+      alt="Preview"
+      className="mt-4 h-40 w-full rounded-xl object-cover"
+    />
+  )}
+
+</Labeled>
               <div className="flex flex-wrap gap-5 text-sm">
                 <label className="flex items-center gap-2">
                   <input
